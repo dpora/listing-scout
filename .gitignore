@@ -1,0 +1,8 @@
+listing-scout.json
+*.bak
+__pycache__/
+*.pyc
+.venv*/
+.DS_Store
+Thumbs.db
+result*.json

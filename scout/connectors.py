@@ -45,4 +45,5 @@ def load(name: str, cfg: dict) -> ModuleType:
     # Appended, not prepended, so listing-scout's own modules win any name clash.
     if str(code) not in sys.path:
         sys.path.append(str(code))
+    importlib.invalidate_caches()  # the folder may have just been cloned
     return importlib.import_module(module)

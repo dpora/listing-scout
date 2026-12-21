@@ -41,11 +41,10 @@ repos/
 
 - **Python 3.9 or newer.** No packages to install; reading text in photos is
   the one opt-in extra.
-- At least one connector, checked out next to this folder (or anywhere, and
-  you tell `configure.py` where).
-- For Marketplace: muse-connector set up with its wizard
-  (`python bridge/setup/wizard.py` in that repo), so its `.mpbridge.json`
-  exists.
+- **git** (or GitHub Desktop, whose copy of git the setup finds), to download
+  the connectors.
+- For Marketplace: a Muse account with the Facebook connector, and a free
+  Cloudflare account. The setup runs muse-connector's own wizard for you.
 - Optional: free eBay developer keys, for eBay price comparison.
 
 Commands are for PowerShell on Windows. On macOS or Linux use `python3` and
@@ -53,26 +52,44 @@ forward slashes.
 
 ## Set up
 
-```powershell
+Get this repo, then run the setup from inside it:
+
+`powershell
+git clone <listing-scout's URL>
 cd listing-scout
 python scout/configure.py
-```
+`
 
-It finds each connector (asking for the folder if one isn't next to this
-repo; Enter skips it), checks that muse-connector has been set up, and offers
-to add eBay keys. If you added eBay keys to muse-connector before the page
-moved here, it offers to check and copy them over.
+It walks you through four steps, and you can stop and run it again any time;
+it skips what's already done:
 
-Then start the page:
+1. **muse-connector** (Marketplace). Asks whether you want it. If so, it
+   downloads it next to this folder with git (suggesting the URL from where
+   you got listing-scout; private repos make git ask you to sign in to
+   GitHub), or takes the folder of a copy you already have. Then, if its bridge
+   isn't set up yet, it runs muse-connector's setup wizard in the same
+   terminal (about 30 minutes the first time; that wizard can be stopped and
+   resumed too).
+2. **craigslist-connector** (Craigslist). The same, minus the wizard: there's
+   nothing to set up.
+3. **eBay price comparison** (optional, off unless you say yes). It says
+   where to get the free keys and checks them with eBay before saving them in
+   listing-scout.json (git-ignored). Keys left in muse-connector's
+   .mpbridge.json from before the page moved here are offered for copying.
+4. **Start the page.** It prints the command and offers to start it now, with
+   the PaddleOCR Python if it finds one (see *Text in photos*).
 
-```powershell
+You need at least one of the two connectors. Without git, it explains how to
+download them with GitHub Desktop (File > Clone repository) instead.
+
+Later, start the page with:
+
+`powershell
 python scout/server.py
-```
+`
 
 and open <http://127.0.0.1:8765/>. The console says which sites are on, and
-why one is off.
-
-Add or replace eBay keys later with `python scout/configure.py --ebay`.
+why one is off. Add or replace eBay keys with python scout/configure.py --ebay.
 
 ## Using the page
 
@@ -246,7 +263,7 @@ Rules that keep it safe:
 ```
 scout/
   server.py        The page's server: API, connectors, enrichment
-  configure.py     Setup: find connectors, add eBay keys
+  configure.py     Setup: download and set up the connectors, eBay keys, start the page
   connectors.py    Loads muse-connector and craigslist-connector
   scout_config.py  Finds and reads listing-scout.json
   identify.py      Which product a listing is selling

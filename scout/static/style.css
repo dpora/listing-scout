@@ -321,3 +321,9 @@ button:disabled { opacity: 0.5; cursor: progress; }
 .status .line.error { color: var(--warn); }
 label .via, .checks .via { color: var(--muted); font-size: .85em; }
 input[name="sources"]:disabled + * , input[name="sources"]:disabled { opacity: .5; }
+
+/* Likely Craigslist spam: hidden unless asked for, then shown dimmed with the reason. */
+.toolbar #spam-toggle { margin: 0 auto 0 10px; padding: 2px 8px; font-size: .85rem; }
+.toolbar #spam-toggle[hidden] { display: none; }
+.card.spam { opacity: .6; border-style: dashed; }
+.card .spam-flag { color: var(--warn); font-weight: 400; letter-spacing: 0; text-transform: none; }

@@ -112,6 +112,16 @@ The server holds the bridge key and the eBay keys; the browser never sees
 them. It listens on 127.0.0.1 only, and its API answers only same-origin
 requests carrying its own header.
 
+**Hide likely Craigslist spam** (on by default): Craigslist searches whole
+posts, so some advertisers paste hundreds of unrelated words into their
+descriptions to come up in every search. With this ticked, Craigslist posts
+are set aside when they're "wanted" / "we buy" ads with no price, or when
+their title doesn't mention your search and their description (downloaded
+for those posts only) turns out to be a keyword list. They aren't identified
+or priced, and "N hidden as likely spam · show" above the results brings them
+back, dimmed, with the reason. The rules are craigslist-connector's
+`spam_check`; see its README.
+
 **Craigslist differences**: no condition (priced against used products), no
 seller information, and the time shown is when the post was last posted or
 renewed. A search returns up to 60 posts (ask for up to 120 through the API).

@@ -5,6 +5,7 @@
 
 const API_HEADERS = { "X-Listing-Scout": "1" };
 const POLL_MS = 2000;
+const MAX_POLL_MISSES = 5;  // failed status checks in a row before a Marketplace page gives up
 // Muse can take minutes to pick a job up; the bridge expires queued jobs after 15 minutes.
 const GIVE_UP_MS = 10 * 60 * 1000;
 const SAVED_KEY = "listing-scout-form";
@@ -25,6 +26,8 @@ const state = {
   page: 0,          // Marketplace pages loaded
   listings: [],     // every listing shown so far, in arrival order
   seen: new Set(),  // listing IDs already shown
+  spam: [],         // Craigslist posts set aside as likely spam
+  showSpam: false,  // show them anyway
   running: 0,       // searches in flight
   stop: false,      // set by "Stop after this page"
   status: {},       // the latest line per source
@@ -103,6 +106,7 @@ function buildCraigslist() {
   put("min_price", num(f.get("min_price"), { int: true }));
   put("max_price", num(f.get("max_price"), { int: true }));
   put("max_listing_age_days", num(f.get("max_listing_age_days"), { int: true }));
+  if (f.get("cl_spam") === "hide") search.hide_spam = true;
   return search;
 }
 
@@ -133,8 +137,20 @@ async function runJob(job, label = "") {
   const created = await call("POST", "/api/jobs", job);
   const id = created.id;
   let last = "";
+  let misses = 0;  // status checks failed in a row
   for (;;) {
-    const current = await call("GET", `/api/jobs/${id}`);
+    let current;
+    try {
+      current = await call("GET", `/api/jobs/${id}`);
+      misses = 0;
+    } catch (err) {
+      // A dropped connection doesn't stop the job on the bridge: keep asking for a while.
+      misses += 1;
+      if (misses >= MAX_POLL_MISSES) throw err;
+      setStatus("marketplace", `${label ? `${label}: ` : ""}connection hiccup, retrying… ${elapsed()}s`);
+      await sleep(POLL_MS * misses);
+      continue;
+    }
     if (current.status !== last) last = current.status;
     if (current.status === "done") return { id, result: current.result, seconds: (performance.now() - started) / 1000 };
     if (current.status === "failed" || current.status === "expired") {
@@ -359,6 +375,13 @@ function card(listing, sameCount = 0) {
   const sourceEl = node.querySelector(".source");
   sourceEl.textContent = SOURCE_LABEL[source];
   sourceEl.classList.add(source);
+  if (typeof listing.spam_reason === "string" && listing.spam_reason) {
+    node.classList.add("spam");
+    const flag = document.createElement("span");
+    flag.className = "spam-flag";
+    flag.textContent = ` · likely spam: ${listing.spam_reason}`;
+    sourceEl.append(flag);
+  }
   const photo = node.querySelector(".photo");
   const img = photo.querySelector("img");
   const title = node.querySelector(".title");
@@ -457,14 +480,20 @@ function photosPending() {
 
 function render() {
   const order = ORDERS[$("order").value];
-  const list = order ? [...state.listings].sort(order) : state.listings;
+  const list = order ? [...state.listings].sort(order) : [...state.listings];
+  if (state.showSpam) list.push(...state.spam);  // after the real results, whatever the order
+  const toggle = $("spam-toggle");
+  toggle.hidden = state.spam.length === 0;
+  toggle.textContent = state.showSpam
+    ? "Hide likely spam"
+    : `${state.spam.length} hidden as likely spam · show`;
   const counts = new Map();
   for (const listing of state.listings) {
     const key = productKey(listing);
     if (key) counts.set(key, (counts.get(key) || 0) + 1);
   }
   $("results").replaceChildren(...list.map((listing) => card(listing, counts.get(productKey(listing)) || 0)));
-  $("toolbar").hidden = state.listings.length === 0 && state.page === 0;
+  $("toolbar").hidden = state.listings.length === 0 && state.page === 0 && state.spam.length === 0;
   const identified = state.listings.filter((l) => l.product && l.product.kind && l.product.kind !== "unknown").length;
   const bySource = Object.entries(SOURCE_LABEL)
     .map(([s, label]) => [label, state.listings.filter((l) => (l.source || "marketplace") === s).length])
@@ -516,12 +545,15 @@ function absorbCraigslist(result) {
     state.listings.push(listing);
     added += 1;
   }
+  const spam = Array.isArray(result && result.spam) ? result.spam.filter((l) => l && l.listing_id) : [];
+  state.spam.push(...spam);
   $("raw").hidden = false;
   $("raw-json").textContent = JSON.stringify(result, null, 2);
   const site = typeof result.site === "string" ? ` (${result.site})` : "";
-  const total = typeof result.total_reported === "number" && result.total_reported > listings.length
+  const total = typeof result.total_reported === "number" && result.total_reported > listings.length + spam.length
     ? ` of ${result.total_reported}` : "";
   setStatus("craigslist", `${added} found${site}${total}` +
+    (spam.length ? ` · ${spam.length} hidden as likely spam` : "") +
     (typeof result.seconds === "number" ? ` · ${result.seconds.toFixed(1)}s` : ""));
   render();
 }
@@ -591,7 +623,8 @@ async function search(event) {
   }
   saveForm();
   state.search += 1;
-  Object.assign(state, { job, after: null, page: 0, listings: [], seen: new Set(), photosPending: new Map() });
+  Object.assign(state, { job, after: null, page: 0, listings: [], seen: new Set(), photosPending: new Map(),
+    spam: [], showSpam: false });
   showStatus("");
   $("results").replaceChildren();
   $("toolbar").hidden = true;
@@ -827,6 +860,7 @@ function clearForm() {
 form.addEventListener("submit", search);
 $("more").addEventListener("click", nextPage);
 $("stop").addEventListener("click", requestStop);
+$("spam-toggle").addEventListener("click", () => { state.showSpam = !state.showSpam; render(); });
 $("locate").addEventListener("click", locate);
 $("reset").addEventListener("click", clearForm);
 $("order").addEventListener("change", render);

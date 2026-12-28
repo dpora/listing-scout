@@ -78,7 +78,8 @@ PLACE_QUERY_MAX = 120
 
 # Craigslist searches: what the page may ask for, and how many results it keeps.
 CL_FIELDS = {"query", "min_price", "max_price", "latitude", "longitude", "radius_miles",
-             "max_listing_age_days", "limit"}
+             "max_listing_age_days", "limit", "hide_spam"}
+CL_LOCAL = {"max_listing_age_days", "limit", "hide_spam"}  # handled here, not by the connector
 CL_DEFAULT_LIMIT = 60
 CL_MAX_LIMIT = 120
 CL_KEEP = 20  # recent Craigslist results kept, so the page can poll for photo text
@@ -161,6 +162,11 @@ def check_craigslist(body: object) -> dict:
         "max_listing_age_days": number("max_listing_age_days", 1, 365, integer=True),
         "limit": number("limit", 1, CL_MAX_LIMIT, integer=True) or CL_DEFAULT_LIMIT,
     }
+    hide_spam = body.get("hide_spam", False)
+    if not isinstance(hide_spam, bool):
+        raise ValueError("hide_spam must be true or false")
+    if hide_spam:
+        search["hide_spam"] = True
     return {k: v for k, v in search.items() if v is not None}
 
 
@@ -199,6 +205,8 @@ def craigslist_listings(found: dict, max_age_days: int | None = None, now: float
         if isinstance(miles, (int, float)):
             listing["distance_miles"] = float(miles)
             listing["distance"] = f"{miles:g} mi"
+        if post.get("spam"):
+            listing["spam_reason"] = str(post["spam"])[:200]
         out.append(listing)
     return out
 
@@ -388,11 +396,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": str(err)})
         started = time.monotonic()
         try:
-            found = self.craigslist({k: v for k, v in search.items() if k not in ("max_listing_age_days", "limit")})
+            wanted = {k: v for k, v in search.items() if k not in CL_LOCAL}
+            if search.get("hide_spam"):
+                wanted["spam_check"] = True
+            found = self.craigslist(wanted)
         except Exception as err:  # the connector's ScanError, network errors, or an API change
             return self._json(502, {"error": f"Craigslist search failed: {err}"})
         listings = craigslist_listings(found, search.get("max_listing_age_days"))[:search["limit"]]
-        result = {"data": listings, "source": "craigslist", "site": found.get("site"),
+        # Likely spam is set aside (not identified, priced or photo-read); the page can still show it.
+        spam = [x for x in listings if x.get("spam_reason")]
+        result = {"data": [x for x in listings if not x.get("spam_reason")], "spam": spam,
+                  "source": "craigslist", "site": found.get("site"),
                   "browser_url": found.get("browser_url"), "total_reported": found.get("total_reported"),
                   "seconds": round(time.monotonic() - started, 1)}
         result_id = str(uuid.uuid4())

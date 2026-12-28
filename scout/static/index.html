@@ -22,6 +22,9 @@
           <label><input type="checkbox" name="sources" value="marketplace" checked> Facebook Marketplace <span class="via">via Muse</span></label>
           <label><input type="checkbox" name="sources" value="craigslist" checked> Craigslist <span class="via">needs a location</span></label>
         </div>
+        <div class="checks">
+          <label title="Sets aside Craigslist 'wanted' ads with no price, and posts whose title doesn't mention your search and whose description is a keyword list. You can still show them."><input type="checkbox" name="cl_spam" value="hide" checked> Hide likely Craigslist spam <span class="via">wanted ads, keyword-stuffed posts</span></label>
+        </div>
         <p id="sources-note" class="hint" hidden></p>
       </fieldset>
 
@@ -190,6 +193,7 @@
       <div id="status" class="status" hidden></div>
       <div id="toolbar" class="toolbar" hidden>
         <span id="count"></span>
+        <button type="button" id="spam-toggle" class="secondary small" hidden></button>
         <label>Show
           <select id="order">
             <option value="">as returned</option>

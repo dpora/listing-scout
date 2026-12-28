@@ -258,6 +258,30 @@ class Craigslist(ServerTest):
         _, body = self.post("/api/craigslist", {"query": "ssd", **DENVER, "max_listing_age_days": 5})
         self.assertEqual(len(body["result"]["data"]), 4)  # 1 to 4 days old; 5 is just past the cutoff
 
+    def test_hide_spam_asks_for_the_check_and_sets_spam_aside(self):
+        spam = {**helpers.POST, "id": 2, "title": "WANTED old motorcycles", "price": None, "price_text": None,
+                "spam": "wanted ad with no price"}
+        self.cl.posts = [helpers.POST, spam]
+        status, body = self.post("/api/craigslist", {"query": "ssd", **DENVER, "hide_spam": True})
+        self.assertEqual(status, 200)
+        self.assertTrue(self.cl.searches[0]["spam_check"])
+        self.assertNotIn("hide_spam", self.cl.searches[0])
+        result = body["result"]
+        self.assertEqual([l["listing_id"] for l in result["data"]], ["cl:8000012345"])
+        self.assertEqual([(l["listing_id"], l["spam_reason"]) for l in result["spam"]],
+                         [("cl:2", "wanted ad with no price")])
+        self.assertNotIn("product", result["spam"][0])  # not identified or priced
+        # Read again (photo polling) keeps the split.
+        again = self.get(f"/api/craigslist/{body['id']}")[1]["result"]
+        self.assertEqual((len(again["data"]), len(again["spam"])), (1, 1))
+
+    def test_spam_check_is_off_unless_asked(self):
+        _, body = self.post("/api/craigslist", {"query": "ssd", **DENVER})
+        self.assertNotIn("spam_check", self.cl.searches[0])
+        self.assertEqual(body["result"]["spam"], [])
+        status, answer = self.post("/api/craigslist", {"query": "ssd", **DENVER, "hide_spam": "yes"})
+        self.assertEqual((status, answer["error"]), (400, "hide_spam must be true or false"))
+
     def test_marketplace_off(self):
         self.assertEqual(self.get("/api/sources")[1]["marketplace"], False)
         status, body = self.post("/api/jobs", {"op": "search", "query": ["bike"]})

@@ -289,3 +289,7 @@ listing-scout is for finding things to buy for yourself. Search at a human
 pace: Craigslist's API is public but unofficial, and Marketplace searches run
 through your own Facebook account. Don't use it to collect or republish
 listings or sellers' details.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
